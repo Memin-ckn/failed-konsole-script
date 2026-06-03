@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# Retrieve the Konsole service name and trim any leading/trailing whitespaces
+KONSOLE_SERVICE=$(qdbus-qt6 | grep -m 1 "org.kde.konsole-" | xargs)
+
+# CASE 1: If Konsole service is running
+if [ -n "$KONSOLE_SERVICE" ]; then
+
+    WINDOW_PATH="/Windows/1"
+
+    # Get active window information
+    ACTIVE_WINDOW_ID=$(kdotool getactivewindow 2>/dev/null)
+    if [ -n "$ACTIVE_WINDOW_ID" ]; then
+        ACTIVE_CLASS=$(kdotool getwindowclassname "$ACTIVE_WINDOW_ID" 2>/dev/null)
+    fi
+
+    # If Konsole is currently focused -> Split
+    if [ "$ACTIVE_CLASS" = "org.kde.konsole" ]; then
+
+        # METHOD A: Native action trigger via MainWindow object path
+        qdbus-qt6 "$KONSOLE_SERVICE" "$WINDOW_PATH" org.qtproject.Qt.QAction.trigger_ "split-view-automatic" >/dev/null 2>&1
+        STATUS_A=$?
+
+        # METHOD B: Fallback to direct window split if Method A fails
+        if [ $STATUS_A -ne 0 ]; then
+            qdbus-qt6 "$KONSOLE_SERVICE" "$WINDOW_PATH" org.kde.konsole.Window.createSplit 0 true >/dev/null 2>&1
+        fi
+    else
+        # CASE 2: Konsole is open but backgrounded -> Bring to Front
+        kdotool windowactivate "$ACTIVE_WINDOW_ID" 2>/dev/null || kdotool search --class konsole | head -n 1 | xargs -I {} kdotool windowactivate {}
+    fi
+
+# CASE 3: Konsole is closed -> Launch new instance
+else
+    konsole &
+fi

@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# Fetch Konsole service name and trim whitespaces
+KONSOLE_SERVICE=$(qdbus-qt6 | grep -m 1 "org.kde.konsole-" | xargs)
+
+# CASE 1: If Konsole is open
+if [ -n "$KONSOLE_SERVICE" ]; then
+
+    WINDOW_PATH="/Windows/1"
+
+    # Get active window info
+    ACTIVE_WINDOW_ID=$(kdotool getactivewindow 2>/dev/null)
+    if [ -n "$ACTIVE_WINDOW_ID" ]; then
+        ACTIVE_CLASS=$(kdotool getwindowclassname "$ACTIVE_WINDOW_ID" 2>/dev/null)
+    fi
+
+    # If Konsole window is in focus -> Split
+    if [ "$ACTIVE_CLASS" = "org.kde.konsole" ]; then
+
+        # Attempting explicit KActionCollection trigger pathways
+        qdbus-qt6 "$KONSOLE_SERVICE" /konsole/MainWindow_1 org.qtproject.Qt.QAction.trigger_ "split-view-automatic" >/dev/null 2>&1
+        STATUS_A=$?
+
+        if [ $STATUS_A -ne 0 ]; then
+            qdbus-qt6 "$KONSOLE_SERVICE" /Actions/split-view-automatic org.qtproject.Qt.QAction.trigger_ >/dev/null 2>&1
+            STATUS_B=$?
+        fi
+
+        # FALLBACK: If DBus actions fail, fetch window dimensions to manually calculate and mimic an intelligent split
+        if [ $STATUS_A -ne 0 ] && [ $STATUS_B -ne 0 ]; then
+            GEOMETRY=$(kdotool getwindowgeometry "$ACTIVE_WINDOW_ID" | grep -oE "Geometry: [0-9]+x[0-9]+" | grep -oE "[0-9]+x[0-9]+")
+            WIDTH=$(echo "$GEOMETRY" | cut -d'x' -f1)
+            HEIGHT=$(echo "$GEOMETRY" | cut -d'x' -f2)
+
+            # If wider than tall -> split vertically, else split horizontally
+            if [ "$WIDTH" -gt "$HEIGHT" ]; then
+                qdbus-qt6 "$KONSOLE_SERVICE" "$WINDOW_PATH" org.kde.konsole.Window.createSplit 0 true >/dev/null 2>&1
+            else
+                qdbus-qt6 "$KONSOLE_SERVICE" "$WINDOW_PATH" org.kde.konsole.Window.createSplit 0 false >/dev/null 2>&1
+            fi
+        fi
+    else
+        # CASE 2: Bring background Konsole to front
+        kdotool windowactivate "$ACTIVE_WINDOW_ID" 2>/dev/null || kdotool search --class konsole | head -n 1 | xargs -I {} kdotool windowactivate {}
+    fi
+
+# CASE 3: Closed -> Open Konsole
+else
+    konsole &
+fi

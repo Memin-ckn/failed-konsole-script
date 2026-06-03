@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# Guarantee environment variables (specifically for launching from global shortcuts)
+export DISPLAY=:0
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+
+# Get active window information
+ACTIVE_WINDOW_ID=$(kdotool getactivewindow 2>/dev/null)
+if [ -n "$ACTIVE_WINDOW_ID" ]; then
+    ACTIVE_CLASS=$(kdotool getwindowclassname "$ACTIVE_WINDOW_ID" 2>/dev/null)
+else
+    ACTIVE_CLASS=""
+fi
+
+# CASE 1: If the active window is Konsole -> Split
+if [ "$ACTIVE_CLASS" = "org.kde.konsole" ]; then
+    # List all active konsole services
+    KONSOLE_SERVICES=$(qdbus-qt6 | grep "org.kde.konsole-")
+
+    if [ -n "$KONSOLE_SERVICES" ]; then
+        for SERVICE in $KONSOLE_SERVICES; do
+            # Trigger via potential Qt6/KDE action paths
+            qdbus-qt6 "$SERVICE" /konsole/MainWindow_1 org.qtproject.Qt.QAction.trigger_ "split-view-automatic" >/dev/null 2>&1
+            qdbus-qt6 "$SERVICE" /Actions/split-view-automatic org.qtproject.Qt.QAction.trigger_ >/dev/null 2>&1
+        done
+    fi
+
+# CASE 2: Konsole is open but not focused -> Bring to Front
+elif kdotool search --class konsole >/dev/null 2>&1; then
+    KONSOLE_WIN=$(kdotool search --class konsole | head -n 1)
+    kdotool windowactivate "$KONSOLE_WIN"
+
+# CASE 3: Konsole is completely closed -> Launch it
+else
+    setsid konsole >/dev/null 2>&1 &
+fi

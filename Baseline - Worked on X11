@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+split_key='ctrl+KP_Multiply'
+
+# Is any visible Konsole window available?
+if xdotool search --onlyvisible --class konsole >/dev/null 2>&1; then
+  active="$(xdotool getactivewindow 2>/dev/null || true)"
+  active_class="$(xdotool getwindowclassname "$active" 2>/dev/null || true)"
+
+  if [[ "$active_class" == "konsole" ]]; then
+    # Konsole is already focused -> trigger split shortcut
+    xdotool key --window "$active" --clearmodifiers $split_key
+  else
+    # Konsole exists but not focused -> bring the most recent one to focus
+    win="$(xdotool search --onlyvisible --class konsole | tail -n1)"
+    xdotool windowactivate --sync "$win"
+  fi
+else
+  # No Konsole window -> launch a new instance
+  konsole >/dev/null 2>&1 &
+fi
